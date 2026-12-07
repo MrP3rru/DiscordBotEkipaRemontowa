@@ -37,10 +37,14 @@ let presenceRotationIndex = 0;
 const WEEKLY_MILESTONE_CHANNEL_ID = process.env.WEEKLY_MILESTONE_CHANNEL_ID || '680520293734809615';
 const AFK_CHANNEL_ID = process.env.AFK_CHANNEL_ID || '1459220291854274621';
 const sentWeeklyMilestonesCache = new Set();
+const weeklyMilestoneTimestamps = [];
+const WEEKLY_MILESTONE_MAX_PER_WINDOW = 200;
+const WEEKLY_MILESTONE_WINDOW_MS = 20 * 60 * 1000;
+let isWeeklyMilestonesEnabled = true;
 
 async function checkAndNotifyWeeklyMilestones(userId, guildId) {
   try {
-    if (!guildId || !userId || !WEEKLY_MILESTONE_CHANNEL_ID) return;
+    if (!isWeeklyMilestonesEnabled || !guildId || !userId || !WEEKLY_MILESTONE_CHANNEL_ID) return;
 
     const weeklyMs = await db.getUserPeriodTime(userId, guildId, 'week');
     const weeklyHours = weeklyMs / (1000 * 60 * 60);
@@ -81,7 +85,17 @@ async function checkAndNotifyWeeklyMilestones(userId, guildId) {
         continue;
       }
 
+      const now = Date.now();
+      while (weeklyMilestoneTimestamps.length > 0 && now - weeklyMilestoneTimestamps[0] > WEEKLY_MILESTONE_WINDOW_MS) {
+        weeklyMilestoneTimestamps.shift();
+      }
+      if (weeklyMilestoneTimestamps.length >= WEEKLY_MILESTONE_MAX_PER_WINDOW) {
+        console.warn('[Milestones] Bezpiecznik: osiągnięto limit 200 powiadomień na 20 minut, pomijam wysyłkę.');
+        continue;
+      }
+
       sentWeeklyMilestonesCache.add(cacheKey);
+      weeklyMilestoneTimestamps.push(now);
       await db.markWeeklyMilestone(userId, guildId, startDate, milestone.hours);
 
       const embed = new EmbedBuilder()
@@ -2243,6 +2257,16 @@ client.on('messageCreate', async (message) => {
     if (message.author.id === ADMIN_USER_ID) {
       const trimmed = message.content.trim();
       const lower = trimmed.toLowerCase();
+      if (lower === '!stop50h' || lower === '!start50h') {
+        await message.delete().catch(() => null);
+        isWeeklyMilestonesEnabled = lower === '!start50h';
+        await message.channel.send(
+          isWeeklyMilestonesEnabled
+            ? '✅ Powiadomienia tygodniowe (50h / 100h) zostały **WŁĄCZONE**.'
+            : '🛑 Powiadomienia tygodniowe (50h / 100h) zostały **WYŁĄCZONE**.'
+        ).catch(() => null);
+        return;
+      }
       if (lower.startsWith('!test50h') || lower.startsWith('!test100h')) {
         await message.delete().catch(() => null);
         const is100 = lower.startsWith('!test100h');
