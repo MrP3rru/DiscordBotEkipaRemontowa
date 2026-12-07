@@ -36,6 +36,7 @@ let isAutoCleanEnabled = false;
 let presenceRotationIndex = 0;
 const WEEKLY_MILESTONE_CHANNEL_ID = process.env.WEEKLY_MILESTONE_CHANNEL_ID || '680520293734809615';
 const AFK_CHANNEL_ID = process.env.AFK_CHANNEL_ID || '1459220291854274621';
+const sentWeeklyMilestonesCache = new Set();
 
 async function checkAndNotifyWeeklyMilestones(userId, guildId) {
   try {
@@ -71,9 +72,16 @@ async function checkAndNotifyWeeklyMilestones(userId, guildId) {
 
     for (const milestone of milestones) {
       if (weeklyHours < milestone.hours) continue;
-      const alreadySent = await db.hasWeeklyMilestone(userId, guildId, startDate, milestone.hours);
-      if (alreadySent) continue;
+      const cacheKey = `${guildId}:${startDate}:${milestone.hours}:${userId}`;
+      if (sentWeeklyMilestonesCache.has(cacheKey)) continue;
 
+      const alreadySent = await db.hasWeeklyMilestone(userId, guildId, startDate, milestone.hours);
+      if (alreadySent) {
+        sentWeeklyMilestonesCache.add(cacheKey);
+        continue;
+      }
+
+      sentWeeklyMilestonesCache.add(cacheKey);
       await db.markWeeklyMilestone(userId, guildId, startDate, milestone.hours);
 
       const embed = new EmbedBuilder()

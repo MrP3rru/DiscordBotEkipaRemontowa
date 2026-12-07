@@ -283,10 +283,12 @@ async function initDatabase() {
 
       await queryPg(`
         CREATE TABLE IF NOT EXISTS system_stats (
-          stat_name VARCHAR(50) PRIMARY KEY,
+          stat_name TEXT PRIMARY KEY,
           stat_value BIGINT DEFAULT 0
         )
       `);
+
+      await queryPg(`ALTER TABLE system_stats ALTER COLUMN stat_name TYPE TEXT`).catch(() => null);
 
       await queryPg(`
         CREATE TABLE IF NOT EXISTS afk_sessions (
