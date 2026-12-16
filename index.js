@@ -158,6 +158,7 @@ const client = new Client({
     GatewayIntentBits.MessageContent
   ]
 });
+global.discordClient = client;
 
 // Pomocnicza funkcja do formatowania czasu (ms -> tekst)
 function formatDuration(ms) {
@@ -351,6 +352,30 @@ client.once(Events.ClientReady, async () => {
 
   // Inicjalizacja bazy danych
   await db.initDatabase();
+
+  // Po restarcie odtwórz sesje wyłącznie dla osób faktycznie obecnych na kanale.
+  const presenceGuildId = process.env.GUILD_ID;
+  if (presenceGuildId) {
+    const presenceGuild = await client.guilds.fetch(presenceGuildId).catch(() => null);
+    if (presenceGuild) {
+      const members = await presenceGuild.members.fetch().catch(() => null);
+      if (members) {
+        const voiceMembers = members.filter(member => !member.user.bot && member.voice.channelId);
+        const activeIds = new Set(await db.getActiveSessionUserIds(presenceGuildId));
+        for (const userId of activeIds) {
+          const member = members.get(userId);
+          if (!member?.voice?.channelId || member.voice.channelId === AFK_CHANNEL_ID) {
+            await db.endVoiceSession(userId, presenceGuildId);
+          }
+        }
+        for (const [, member] of voiceMembers) {
+          if (member.voice.channelId !== AFK_CHANNEL_ID && !activeIds.has(member.id)) {
+            await db.startVoiceSession(member.id, presenceGuildId, member.voice.channelId);
+          }
+        }
+      }
+    }
+  }
 
   // --- DIAGNOSTYKA UPRAWNIEŃ ---
   const guildId = process.env.GUILD_ID;

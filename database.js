@@ -321,6 +321,8 @@ async function initDatabase() {
       await queryPg(`ALTER TABLE user_times ENABLE ROW LEVEL SECURITY`);
       await queryPg(`ALTER TABLE user_daily_times ENABLE ROW LEVEL SECURITY`);
       await queryPg(`ALTER TABLE system_stats ENABLE ROW LEVEL SECURITY`);
+      await queryPg(`ALTER TABLE public.afk_sessions ENABLE ROW LEVEL SECURITY`);
+      await queryPg(`ALTER TABLE public.user_afk_times ENABLE ROW LEVEL SECURITY`);
 
       isPostgres = true;
       console.log('✅ Pomyślnie połączono z bazą PostgreSQL (Supabase), zaktualizowano tabele i włączono RLS.');
@@ -459,6 +461,13 @@ async function checkpointActiveSessions() {
     }
 
     for (const s of sessions) {
+      // Continue only after Discord confirms the member is currently in the tracked voice channel.
+      const guild = global.discordClient?.guilds?.cache?.get(s.guild_id);
+      const member = guild?.members?.cache?.get(s.user_id);
+      if (!member?.voice?.channelId || member.voice.channelId === process.env.AFK_CHANNEL_ID) {
+        await endVoiceSession(s.user_id, s.guild_id);
+        continue;
+      }
       const joinTime = Number(s.join_time);
       const duration = now - joinTime;
       // Wykonujemy checkpoint tylko jeśli sesja trwa co najmniej 1 minutę
