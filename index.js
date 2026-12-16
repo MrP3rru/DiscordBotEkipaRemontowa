@@ -2494,7 +2494,12 @@ client.on('interactionCreate', async (interaction) => {
 
     // --- DEDYKOWANA KOMENDA /daily ---
     if (commandName === 'daily') {
-      await interaction.deferReply();
+      try {
+        await interaction.deferReply();
+      } catch (error) {
+        if (error.code === 10062 || error.code === 40060) return;
+        throw error;
+      }
       const targetUser = options.getUser('uzytkownik') || user;
       const timeMs = await db.getUserPeriodTime(targetUser.id, guildId, 'today');
       const rank = await db.getUserRank(targetUser.id, guildId, 'today');
