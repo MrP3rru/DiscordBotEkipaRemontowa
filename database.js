@@ -465,7 +465,7 @@ async function checkpointActiveSessions() {
       const guild = global.discordClient?.guilds?.cache?.get(s.guild_id);
       if (!guild) continue;
       const member = await guild.members.fetch(s.user_id).catch(() => null);
-      if (!member?.voice?.channelId || member.voice.channelId === process.env.AFK_CHANNEL_ID) {
+      if (!member || !member.voice?.channelId || member.voice.channelId === (process.env.AFK_CHANNEL_ID || '1459220291854274621')) {
         await endVoiceSession(s.user_id, s.guild_id);
         continue;
       }
