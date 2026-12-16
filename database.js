@@ -463,7 +463,8 @@ async function checkpointActiveSessions() {
     for (const s of sessions) {
       // Continue only after Discord confirms the member is currently in the tracked voice channel.
       const guild = global.discordClient?.guilds?.cache?.get(s.guild_id);
-      const member = guild?.members?.cache?.get(s.user_id);
+      if (!guild) continue;
+      const member = await guild.members.fetch(s.user_id).catch(() => null);
       if (!member?.voice?.channelId || member.voice.channelId === process.env.AFK_CHANNEL_ID) {
         await endVoiceSession(s.user_id, s.guild_id);
         continue;
